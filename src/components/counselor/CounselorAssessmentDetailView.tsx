@@ -815,7 +815,7 @@ export function CounselorAssessmentDetailView(p: CounselorAssessmentDetailProps)
                     综合状态研判摘要
                   </h2>
                   <p className="mb-4 rounded-lg bg-tint px-3.5 py-2 text-meta font-semibold text-primary">
-                    仅供心理咨询师临床会谈与个案概念化参考，不构成医疗诊断结论
+                    以下结论基于本次标准化计分生成，仅供临床评估参考，不构成医疗诊断结论
                   </p>
                   {ai.caseOverview && (
                     <p className="whitespace-pre-line text-body leading-7 text-ink">

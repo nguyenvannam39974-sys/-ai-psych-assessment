@@ -16,13 +16,13 @@ import {
 } from "./templates";
 
 /**
- * V1.5 深度报告适配器（Task 5E 教师端全景升级 + Task 5C-R1 安全加固版）：
+ * V1.5 深度报告适配器（纯临床客观结果导向版）：
  * - 纯确定性逻辑，不调用任何 LLM；危机与不完整答卷优先拦截。
- * - 高风险求助/转介候选池服务端锁死同等及时性，严禁混入“观察两周”等低紧迫条目（P0-3 / R6）。
- * - 教师端无高分项切中性核实问题；因子无偏高或无分差时不输出相对偏高假设（P1-1 / R7 / R8）。
- * - 高分证据严格沿用引擎按计分方向（困扰强度）的排序，并保留反向计分标记（P1-2 / R9）。
- * - 保护性资源严格区分 OBSERVED（仅正向/适应性/人格量表实测证据）与 CONDITIONAL_CUE（P1-3）。
- * - 教师视角严格只认显式 consentShareToTeacher === true（P1-4）。
+ * - 所有输出结论与候选池均面向施测专业人员阅读，彻底去除“心理老师/班主任/学生/校园”等不合适角色代词，只专注评估结果与会谈线索。
+ * - 高风险求助/转介候选池服务端锁死同等紧迫性，严禁混入“观察两周”等低紧迫条目（R6）。
+ * - 无高分项时第 2 阶段切中性核实问题；因子无偏高或无分差时不输出相对偏高假设（R7 / R8）。
+ * - 高分证据严格沿用引擎按计分方向（困扰强度）的排序，并保留反向计分标记（R9）。
+ * - 保护性资源严格区分 OBSERVED（仅正向/适应性/人格量表实测证据）与 CONDITIONAL_CUE。
  */
 export const DEEP_PROMPT_VERSION = "v5-deep-report-1.5";
 export const LEGACY_DEEP_PROMPT_VERSIONS: ReadonlySet<string> = new Set([
@@ -54,8 +54,8 @@ export const FACTOR_MEASURE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   "IPIP-50:agreeableness": "描述对他人的体谅、合作与信任倾向，属于风格偏好差异。",
   "IPIP-50:neuroticism": "描述情绪反应的敏感度与波动倾向，只是一种稳定的风格差异，并不等同于心理问题。",
 
-  "CBI:personalBurnout": "反映整体上身心疲惫、精力耗竭的程度，不局限于学习或工作场景。",
-  "CBI:workBurnout": "反映学业或工作任务带来的疲惫、挫败与耗竭的程度。",
+  "CBI:personalBurnout": "反映整体上身心疲惫、精力耗竭的程度，不局限于单一场景。",
+  "CBI:workBurnout": "反映日常工作或学习任务带来的疲惫、挫败与耗竭程度。",
   "CBI:interpersonalBurnout": "反映持续应对他人需求与人际互动时的疲惫与消耗程度。",
 
   "MSPSS:significantOther": "反映感到有特别重要的人在身边给予关心和支持的程度。",
@@ -91,7 +91,7 @@ export const FACTOR_MEASURE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   "OCI-R:neutralizing": "反映通过计数、默念或特定动作来抵消不安想法的程度。",
 
   "MDQ:coreSymptoms": "反映既往是否出现过精力异常旺盛、睡眠需求减少、思维奔涌等情绪高涨相关体验的项目数量。",
-  "MDQ:impairment": "反映这些体验对学习、工作、人际和日常生活带来影响的程度。",
+  "MDQ:impairment": "反映这些体验对工作、学习、人际和日常生活带来影响的程度。",
 };
 
 const RISK_PRIORITY: Readonly<Record<RiskLevel, number>> = {
@@ -129,7 +129,7 @@ function rankFactors(code: string, factors: readonly FactorDraft[]): FactorDraft
 }
 
 /**
- * 为教师端筛选重点关注因子（严守 R8）：
+ * 筛选重点关注因子（严守 R8）：
  * - 全零或各维度均在正常基线且无明显分化时返回空集合，绝不强行构造偏高解释。
  */
 function selectTeacherFocusNames(
@@ -163,16 +163,16 @@ function selectTeacherFocusNames(
 function describeFactor(code: string, f: FactorDraft): string {
   return (
     FACTOR_MEASURE_DESCRIPTIONS[`${code}:${f.key}`] ??
-    `${f.name}维度的本次作答水平，仅作自我观察参考。`
+    `${f.name}维度的本次作答水平，仅作评估参考。`
   );
 }
 
 const RETEST_DEFAULT =
-  "建议在近期生活状态出现明显变化，或持续留意情绪与作息两周以上之后，用同一份量表再测一次并与本次对照；期间困扰加重时随时可以联系心理咨询师或医院心理科，不必等到复测。";
+  "建议在近期生活状态出现明显变化，或持续追踪两周以上后使用同一量表复测对照；期间困扰加重时应及时介入评估或协同医院精神心理科，不必等待复测。";
 const RETEST_HIGH_RISK =
-  "鉴于本次评估负荷较高，建议尽快联系负责心理咨询师、重要支持亲友或医院精神心理科开展面对面专业评估，不必等待复测；在获得专业支持后可按专业人员建议再行复测对照。";
+  "鉴于本次评估负荷较高，需尽快开展面对面深入评估并视情及时转介医院精神心理科，不必等待复测；待状态明确趋稳后再按阶段复测对照。";
 const RETEST_TRAIT =
-  "这类风格倾向相对稳定，不必频繁重复测试；如经历重要的生活阶段或关系变化，可在较长间隔后再做一次对照。";
+  "该类特质与应对偏好相对稳定，无需频繁复测；如经历重要生活阶段或关系变化，可在较长间隔后再行复测对照。";
 
 function limitationsAndRetest(
   code: string,
@@ -180,7 +180,7 @@ function limitationsAndRetest(
 ): { limitations: string; retest: string } {
   if (code === "IPIP-50") {
     return {
-      limitations: `${STANDARD_LIMITATIONS}大五人格结果描述的是稳定的行为偏好，不属于临床评估，也没有好坏优劣之分。`,
+      limitations: `${STANDARD_LIMITATIONS}大五人格结果描述的是相对稳定的行为偏好，不属于临床症状评估，亦无优劣之分。`,
       retest: RETEST_TRAIT,
     };
   }
@@ -199,20 +199,20 @@ interface ActionDraft {
 }
 
 /**
- * P0-3（R6）：按风险档由服务端严格锁死 whenToSeekHelp 候选池时效。
- * HIGH / CRITICAL 严禁出现“持续两周再观察”类低紧迫通用条目，确保远端模型无法降级求助时效。
+ * 按风险档由服务端严格锁死 whenToSeekHelp 候选池时效（严守 R6）。
+ * HIGH / CRITICAL 严禁出现“持续两周/再观察”类低紧迫条目。
  */
 function buildWhenToSeekHelpPool(risk: RiskLevel, isNonClinical: boolean): ActionDraft[] {
   if (isNonClinical) {
     return [
       {
         action:
-          "人格偏好本身不属于临床问题；若近期在工作、人际或情绪上感到持续困扰，随时可以与心理咨询师进一步交流。",
+          "人格偏好本身不属于临床问题；若伴随明显情绪、睡眠或适应困扰，宜补充对应临床症状量表进一步评估。",
         evidenceRef: "BigFive-NonClinicalHelpSeeking",
       },
       {
         action:
-          "当遇到阶段性压力或角色转换、希望更深入探索自我风格与应对方式时，可预约专业心理咨询开展个人成长向讨论。",
+          "遇到阶段性压力或角色转换时，可结合五维特征围绕优势发挥与能量节律展开成长向探索。",
         evidenceRef: "Clinical-GrowthSupport",
       },
     ];
@@ -223,7 +223,7 @@ function buildWhenToSeekHelpPool(risk: RiskLevel, isNonClinical: boolean): Actio
       { action: HELP_SEEKING_BY_RISK[risk], evidenceRef: "WHO-mhGAP-UrgentHelpSeeking" },
       {
         action:
-          "鉴于本次评估负荷较高，建议尽快与心理咨询师或医院精神心理科安排面对面专业评估，切勿拖延等待；如感紧急请及时拨打 120 或 12356 心理援助热线。",
+          "鉴于本次评估负荷较高，需尽快安排面对面深入评估与安全核实，并及时考虑转介医院精神心理科，切勿拖延；如遇紧急状况可拨打 120 或 12356 心理援助热线。",
         evidenceRef: "NICE-UrgentEscalation",
       },
     ];
@@ -234,7 +234,7 @@ function buildWhenToSeekHelpPool(risk: RiskLevel, isNonClinical: boolean): Actio
       { action: HELP_SEEKING_BY_RISK.MEDIUM, evidenceRef: "WHO-mhGAP-PromptHelpSeeking" },
       {
         action:
-          "建议近期主动与心理咨询师或医院心理科开展面对面交流，结合当前工作生活、睡眠和人际状况评估是否需要进一步支持。",
+          "宜结合近期工作学习、睡眠节律与人际功能深入核实困扰影响，并评估是否需要医院精神心理科协同排查。",
         evidenceRef: "NICE-PromptConsultation",
       },
     ];
@@ -244,7 +244,7 @@ function buildWhenToSeekHelpPool(risk: RiskLevel, isNonClinical: boolean): Actio
     { action: HELP_SEEKING_BY_RISK[risk], evidenceRef: "WHO-mhGAP-HelpSeeking" },
     {
       action:
-        "如果这些困扰持续两周以上，或开始明显影响睡眠、日常工作生活和人际，建议预约心理咨询师或医院心理科做一次面对面评估。",
+        "若后续困扰持续超过两周，或开始明显影响睡眠、日常事务与人际功能，应及时升级深入评估并视情协同医院精神心理科。",
       evidenceRef: "NICE-StepwiseCare",
     },
   ];
@@ -268,12 +268,12 @@ function personalPools(evaluation: EngineEvaluation) {
     ...(advice[0] ? [advice[0]] : []),
     {
       action:
-        "先花十分钟把此刻最明显的身体感受和情绪各写下一两个词，只记录不评判，帮助自己看清当下的状态。",
+        "情绪觉察记录：花十分钟用一两个词分别标定当下最明显的身体感受与情绪体验，只做客观记录不加评判。",
       evidenceRef: "Self-Monitoring-Basics",
     },
     {
       action:
-        "起身离开屏幕，用十分钟慢走或拉伸，让呼吸放慢，再决定接下来先做哪一件小事。",
+        "即时呼吸与活动切入：离开电子屏幕进行十分钟慢走或轻柔拉伸，放缓呼吸节奏后再推进下一项小事务。",
       evidenceRef: "Behavioral-Activation-Basics",
     },
   ]);
@@ -281,12 +281,12 @@ function personalPools(evaluation: EngineEvaluation) {
     ...advice.slice(1, 3),
     {
       action:
-        "未来两周固定一个睡前放松时段，例如洗漱后做几分钟缓慢呼吸，并每天简单记录入睡和起床时间。",
+        "睡前节律稳固：未来两周固定睡前放松时段（如洗漱后缓慢呼吸），并简明记录入睡与起床时间。",
       evidenceRef: "Sleep-Hygiene-Basics",
     },
     {
       action:
-        "每周挑选两个固定时段做自己喜欢且容易开始的活动，并在日记里留下一句当时的感受。",
+        "正向活动排程：每周固定安排两次低门槛且易带来愉悦感的小活动，并简要记录事后的主观感受。",
       evidenceRef: "Behavioral-Activation-Scheduling",
     },
   ]);
@@ -297,47 +297,44 @@ function personalPools(evaluation: EngineEvaluation) {
 }
 
 /**
- * P1-3：严格区分真实正向资源证据与条件性资源提示。
- * 仅正向/保护性量表经引擎确认的 protectiveFactors 才表述为已有优势资源；
- * 症状量表无直接支持证据时，只提供条件式、需本人自行核实的资源提示。
+ * 严格区分真实正向资源证据与条件性资源线索（严守 P1-3）：
+ * 仅正向/保护性量表经引擎确认的 protectiveFactors 才表述为实测已有优势资源。
  */
 function strengthOptions(evaluation: EngineEvaluation): string[] {
   const fromPositiveEvidence = evaluation.protectiveFactors.map(
-    (f) => `在「${f}」维度上，本次正向评估呈现出相对稳固、值得继续保持的资源。`
+    (f) => `在「${f}」维度上，本次正向评估呈现出相对稳固、值得持续保持的保护性基础。`
   );
   const conditionalPrompts = [
-    "如果身边有愿意倾听的家人、伴侣或挚友，把近期的真实感受讲给信任的人听，可以作为日常可核实的人际支持渠道。",
-    "能够认真完成这份自评并停下来梳理状态，说明具备自我觉察的意愿，可作为后续调整节奏的起点。",
-    "如果日常中存在相对规律的作息或能让你略感放松的小活动，可在需要时借助它们帮助稳住生活节律。",
-    "专业心理咨询机构或医院心理科等正规支持渠道都可以按需主动了解和预约。",
+    "可核实身边是否存在愿意倾听的家人、伴侣或挚友，作为日常可依托的人际支持渠道。",
+    "能够完整配合完成本次标准化量表作答，反映出一定的自我觉察意愿与合作基础。",
+    "可梳理日常中已有的规律作息或放松小活动，作为压力升高时稳住节律的现实支点。",
+    "若出现明显医疗排查需求，医院精神心理科等正规专业资源可作为后续跨学科协同渠道。",
   ];
   return [...fromPositiveEvidence, ...conditionalPrompts];
 }
 
 /**
- * 教师端保护性资源候选池（严守 P1-3）：
- * - 仅正向/适应性/人格量表且引擎有实测 protectiveFactors 时才输出 sourceType: "OBSERVED"。
- * - 纯症状量表仅允许输出 sourceType: "CONDITIONAL_CUE" 条件性探索线索。
+ * 专业版保护性资源候选池（严守 P1-3，彻底去除校园/学生词）：
  */
 function teacherProtectiveResourceOptions(
   evaluation: EngineEvaluation
 ): Array<{ sourceType: "OBSERVED" | "CONDITIONAL_CUE"; text: string }> {
   const observed = evaluation.protectiveFactors.map((f) => ({
     sourceType: "OBSERVED" as const,
-    text: `本次量表实测显示「${f}」维度的正向基础相对稳固，初访时可了解该优势如何在压力情境中发挥缓冲作用。`,
+    text: `本次量表实测显示「${f}」维度的正向基础相对稳固，会谈中可进一步了解该优势如何在压力情境中发挥缓冲作用。`,
   }));
   const conditional: Array<{ sourceType: "CONDITIONAL_CUE"; text: string }> = [
     {
       sourceType: "CONDITIONAL_CUE",
-      text: "学生已同意共享本次结果，初访时请确认是否愿意沟通及偏好的沟通方式。",
+      text: "已完成本次结果授权共享，会谈中可先确认当前表达意愿与偏好的沟通节奏。",
     },
     {
       sourceType: "CONDITIONAL_CUE",
-      text: "初访可核实学生日常是否拥有稳定的挚友、社团或兴趣活动，作为后续校园支持的潜在支点。",
+      text: "待核实日常是否拥有稳定的挚友、亲密关系或兴趣活动，作为后续稳态调节的潜在支点。",
     },
     {
       sourceType: "CONDITIONAL_CUE",
-      text: "初访可了解家庭内部沟通氛围及可信赖的成年支持者，确认必要时能否形成温和的家校协同。",
+      text: "待核实家庭内部沟通氛围及可信赖的现实支持联系人，确认必要时能否形成有效情感托举。",
     },
   ];
   return [...observed, ...conditional];
@@ -355,65 +352,65 @@ const STAGE_QUESTIONS_WITH_HIGH: Readonly<
 > = {
   建立关系: [
     {
-      question: "最近一段时间在学习和生活上感觉怎么样，有没有什么想先聊一聊的事情？",
-      purpose: "以开放话题降低防御，建立尊重隐私的初访氛围。",
-      watchFor: "留意神态语气与主动表达意愿，避免开场直接追问量表。",
+      question: "最近一段时间在生活和日常事务上整体感觉怎么样，有没有什么想先聊一聊的事情？",
+      purpose: "以开放话题降低防御，建立安全、尊重隐私的会谈氛围。",
+      watchFor: "留意神态语气与主动表达意愿，避免开场直接机械追问量表分值。",
     },
     {
-      question: "今天想重点谈哪些方面，又有哪些话题暂时不想展开？",
-      purpose: "把对话节奏与边界交给学生，增强面谈安全感。",
-      watchFor: "观察主动回避的主题与紧绷点，留出温和沟通缓冲。",
+      question: "今天最想重点谈哪些方面，又有哪些话题暂时不想展开？",
+      purpose: "把对话节奏与边界感交还对方，增强面谈安全感与合作度。",
+      watchFor: "观察主动回避的主题与紧绷点，为敏感议题留出温和缓冲。",
     },
   ],
   澄清高分项: [
     {
-      question: "在这份问卷里作答负担相对突出的几道题上，当时脑海里对应的是哪些具体情境？",
+      question: "在这份量表里作答负担相对突出的几道题上，当时脑海里对应的是哪些具体情境？",
       purpose: "将抽象选项还原为具体触发事件与近期持续时段。",
-      watchFor: "区分偶发应激与持续困扰，留意潜在安全或人际隐患。",
+      watchFor: "区分偶发应激与持续困扰，留意潜在安全或关系隐患。",
     },
     {
       question: "这些比较突出的感受大概从什么时候开始变得明显，最近有没有出现变化？",
       purpose: "梳理核心困扰的时间线与近期加重或缓解规律。",
-      watchFor: "关注困扰是否持续加重，以及学生对现状的主观归因。",
+      watchFor: "关注困扰是否呈持续加重趋势，以及对现状的主观归因方式。",
     },
   ],
   评估社会功能: [
     {
-      question: "这些感受对上课、作业、睡眠和日常作息有没有带来影响，具体表现在哪里？",
-      purpose: "核实情绪或行为体验对学业、睡眠与作息的实际影响。",
-      watchFor: "重点留意缺课、效率滑坡、持续失眠或精力枯竭信号。",
+      question: "这些感受对日常工作学习、睡眠节律和生活事务有没有带来影响，具体表现在哪里？",
+      purpose: "核实情绪或行为体验对日常效率、睡眠与基本功能的实际影响。",
+      watchFor: "重点留意明显缺勤回避、效率滑坡、持续失眠或精力枯竭信号。",
     },
     {
-      question: "和同学、朋友或家人的相处最近有没有出现变化？",
-      purpose: "评估同伴互动、宿舍关系与家庭沟通是否退缩或紧张。",
-      watchFor: "关注明显孤立、回避集体活动或近期频繁人际摩擦。",
+      question: "和身边亲友、伴侣或同事的相处最近有没有出现变化？",
+      purpose: "评估日常人际互动、亲密关系与家庭沟通是否退缩或紧张。",
+      watchFor: "关注明显孤立、回避社交往来或近期频繁人际摩擦。",
     },
   ],
   确认支持系统: [
     {
-      question: "遇到难受的时候，身边有哪些人或做法可以让人感觉好一些？",
-      purpose: "盘点学生现有应对方式与身边可触达的支持资源。",
-      watchFor: "核实应对方式是否安全有效，识别孤立无援风险。",
+      question: "遇到难受的时候，身边有哪些人或做法可以让状态稍微好受一些？",
+      purpose: "盘点现有应对方式与身边可触达的现实支持资源。",
+      watchFor: "核实应对方式是否安全有效，识别孤立无援与高消耗风险。",
     },
     {
-      question: "如果需要进一步的支持，更愿意和谁一起商量下一步怎么做？",
-      purpose: "确认偏好的求助渠道与家校协同意愿，商定后续安排。",
-      watchFor: "观察对心理中心预约、家校沟通或专业评估的顾虑。",
+      question: "如果需要进一步的支持，更愿意借助哪些身边人或渠道一起商量下一步安排？",
+      purpose: "确认偏好的支持渠道与协同意愿，共同商定后续跟进计划。",
+      watchFor: "观察对联系重要他人或接受进一步专业医学评估的顾虑。",
     },
   ],
 };
 
-/** P1-1（R7）：无高分原题时第 2 阶段使用中性核实问题，严禁预设存在高分项 */
+/** 无高分原题时第 2 阶段使用中性核实问题，严禁预设存在高分项（R7） */
 const NEUTRAL_STAGE2_QUESTIONS: readonly Omit<TeacherQuestionOption, "focus">[] = [
   {
-    question: "这份自评里目前没有单题负担突出的项目，最近整体心情、精力和作息节奏你觉得怎么样？",
+    question: "这份量表里目前没有单题负担突出的项目，最近整体心情、精力和作息节奏感觉怎么样？",
     purpose: "无突出单题时保持中性核实，不预设存在隐性困扰。",
-    watchFor: "核对口头反馈与平稳作答是否一致，留意轻描淡写倾向。",
+    watchFor: "核对口头反馈与平稳作答是否一致，留意轻描淡写或防御倾向。",
   },
   {
     question: "在填写这份量表时，有没有哪方面虽然本次没有明显困扰，但近期还是想顺带聊一聊的？",
-    purpose: "开放了解量表外近期的学业压力、适应或人际需求。",
-    watchFor: "关注轻松氛围下自然流露的生活调整与支持意愿。",
+    purpose: "开放了解量表之外近期的现实压力、生活适应或人际需求。",
+    watchFor: "关注轻松氛围下自然流露的生活调整需求与支持意愿。",
   },
 ];
 
@@ -431,7 +428,6 @@ function teacherQuestionOptions(
       out.push({ focus: stage, ...item });
     }
   }
-  // 仅在存在高分条目时补充量表专属澄清问题，避免空高分列表时预设症状存在
   if (hasHighItems) {
     for (const q of SCALE_REPORT_TEMPLATES[code].questionOptions.slice(0, 3)) {
       const chars = Array.from(q.question.replace(/\s/gu, "")).length;
@@ -440,7 +436,7 @@ function teacherQuestionOptions(
           focus: "澄清高分项",
           question: q.question,
           purpose: "结合该量表核心关注点，核实突出体验背后的具体生活触发情境。",
-          watchFor: "留意事件持续时间、情绪强度及学生面对该情境时的惯常反应。",
+          watchFor: "留意事件持续时间、情绪强度及面对该情境时的惯常反应。",
         });
       }
     }
@@ -449,8 +445,7 @@ function teacherQuestionOptions(
 }
 
 /**
- * 教师端分级处置与跟进候选池（严守 R6 高风险时效锁死）：
- * - HIGH / CRITICAL 严禁出现任何“持续两周/再观察/先观察”低紧迫文案。
+ * 分级临床跟进与干预方向候选池（严守 R6 高风险时效锁死，彻底去除校园/角色代词）：
  */
 function buildTeacherFollowUpOptions(evaluation: EngineEvaluation): {
   immediateActions: string[];
@@ -463,15 +458,15 @@ function buildTeacherFollowUpOptions(evaluation: EngineEvaluation): {
   if (scale.isNonClinical) {
     return {
       immediateActions: [
-        "向学生温和说明大五人格属于非临床风格偏好描述，没有优劣对错，避免自我贴标签。",
-        "结合学生近期的学业目标或人际课题，讨论如何发挥优势偏好并补足弹性空间。",
+        "明确说明大五人格属于非临床风格偏好描述，无优劣对错之分，避免自我贴标签。",
+        "结合近期工作学习目标或人际课题，探讨如何发挥优势偏好并拓展应对弹性。",
       ],
       campusSupport: [
-        "可在生涯规划、团队协作或时间管理指导中参考其偏好节奏，提供匹配的支持方式。",
-        "尊重学生隐私，仅在学生本人需要成长向沟通时预约学校心理中心交流。",
+        "可在职业发展、人际协作或时间管理议题中参考其能量节律与偏好特征。",
+        "若后续同时出现明显情绪或适应困扰，再按需补充对应临床症状量表评估。",
       ],
       referralTriggers: [
-        "人格风格结果本身不构成专业转介指征，仅当学生同时自述明显情绪或适应困扰时按需安排心理支持。",
+        "人格风格结果本身不构成医疗转介指征，仅当伴随明确情绪或安全危机时再行评估。",
       ],
     };
   }
@@ -479,18 +474,18 @@ function buildTeacherFollowUpOptions(evaluation: EngineEvaluation): {
   if (risk === "HIGH" || risk === "CRITICAL") {
     return {
       immediateActions: [
-        "优先尽快安排一对一安全与状态面谈，核实困扰强度与功能影响。",
-        "按分级流程及时与监护人温和沟通，确保校内外有专人持续跟进。",
-        "记录初访核实情况并缩短回访间隔，直至状态明确回落。",
+        "优先尽快开展一对一安全与状态核查，明确困扰强度、持续时长与功能受损程度。",
+        "系统盘点身边可触达的紧急联系人与现实支持网络，确保高负荷阶段有稳定托举。",
+        "缩短复核与随访间隔，动态追踪高分条目与睡眠情绪变化直至状态明确回落。",
       ],
       campusSupport: [
-        "在保护隐私前提下，协同班主任关注日常出勤、课堂与夜间作息变化。",
-        "阶段性协调学业节奏，减少公开点名等额外压力刺激。",
-        "告知心理中心即时预约方式及 12356 心理援助热线等应急渠道。",
+        "优先落实基础稳定化策略（规律作息、感官着陆与负荷减法），降低短期额外压力刺激。",
+        "共同梳理清晰的应急安全计划，明确危机触发时的即时求助步骤与 12356 心理援助热线。",
+        "围绕高分核心维度制定分阶段循证干预目标，并记录每次会谈前后主观负荷变化。",
       ],
       referralTriggers: [
-        "本次负荷较高，须尽快建议监护人陪同赴医院精神心理科面对面评估，切勿拖延。",
-        "若初访发现自伤风险、持续严重失眠或基本功能受阻，立即启动紧急转介并视情拨打 120 或 12356。",
+        "本次负荷较高，须尽快评估转介医院精神心理科开展面对面医学评估，切勿拖延。",
+        "若面谈发现自伤风险、持续严重失眠或基本社会功能受阻，立即启动紧急处置并视情拨打 120 或 12356。",
       ],
     };
   }
@@ -498,32 +493,32 @@ function buildTeacherFollowUpOptions(evaluation: EngineEvaluation): {
   if (risk === "MEDIUM") {
     return {
       immediateActions: [
-        "近期主动邀约一对一面谈，结合突出线索核实压力源与持续时长。",
-        "与学生商定近期可落地的作息减压安排，并明确下次随访时间。",
+        "围绕高分维度与核心原题核实近期压力源、持续时长及社会功能影响。",
+        "商定阶段性可落地的作息与减压微调安排，并明确下次复测与跟进节点。",
       ],
       campusSupport: [
-        "不泄露量表细节，提醒班主任温和留意出勤、专注与同伴互动变化。",
-        "开放学校心理中心预约与团体减压资源，鼓励压力增大时主动求助。",
+        "结合维度剖面选用对应循证技术（如行为激活、认知重评或放松训练）作为会谈切入点。",
+        "梳理日常可借力的亲友支持与恢复性活动，逐步增强压力缓冲能力。",
       ],
       referralTriggers: [
-        "若初访核实困扰明显影响学习、睡眠或人际，应尽快沟通监护人安排医院心理科评估。",
-        "若随访期间情绪低落、回避或躯体不适持续加重，及时升级至专业医疗评估。",
+        "若面谈核实困扰明显损害工作学习、睡眠或基本生活功能，应尽快评估医院精神心理科协同排查。",
+        "若跟进期间情绪低落、回避或躯体不适持续加重，及时升级至专业医疗评估。",
       ],
     };
   }
 
   return {
     immediateActions: [
-      "当前整体提示相对平稳，常规关注中保持温和沟通，有疑点则核实作答状态。",
-      "若学生主动反馈近期压力或适应困惑，及时提供倾听与校园资源指引。",
+      "当前整体结果相对平稳，常规跟进中保持开放倾听，如有作答效度提示则结合原卷核实。",
+      "若口头主诉与平稳分值存在落差，宜进一步探索量表之外的近期压力或适应课题。",
     ],
     campusSupport: [
-      "依托日常心理健康活动与作息引导，持续维护友好包容的校园氛围。",
-      "确保学生知晓心理中心常态化预约入口，需要时能顺畅获得支持。",
+      "巩固现有规律作息、情绪觉察与正向人际联结等保护性习惯，维持稳态基线。",
+      "以本次结果作为客观基线存档，便于后续阶段性复测对照变化趋势。",
     ],
     referralTriggers: [
-      "后续若发现困扰持续加重并影响基本作息与学业，及时评估转介医院心理科。",
-      "若面谈中出现新的安全隐患或强烈无助感，立即按学校预案启动专业评估。",
+      "后续若发现困扰持续加重并明显影响基本作息与日常功能，及时评估转介医院精神心理科。",
+      "若面谈中出现新的安全隐患或强烈无助感，立即启动安全评估与应急处置流程。",
     ],
   };
 }
@@ -533,22 +528,20 @@ function buildTeacherLimitationsAndRetest(evaluation: EngineEvaluation) {
   const risk = evaluation.riskLevel;
   const retestWindow =
     code === "IPIP-50" || code === "ERQ" || code === "ECR-12"
-      ? "此类风格倾向相对稳定，无需频繁复测，可在重要阶段变化后再行对照。"
+      ? "此类特质与应对倾向相对稳定，无需频繁复测，可在重要阶段变化后再行对照。"
       : risk === "HIGH" || risk === "CRITICAL"
-        ? "本次负荷较高，须优先联系心理老师、监护人或医院心理科面谈评估，不必等待复测。"
-        : "生活或情绪明显变化后可用同量表复测对照，期间困扰加重时随时跟进，不必等待复测。";
+        ? "本次负荷较高，须优先开展面对面深入评估并视情及时转介医院精神心理科，不必等待复测。"
+        : "生活或情绪明显变化后可用同量表复测对照，期间困扰加重时随时介入评估，不必等待复测。";
   return {
     retestWindow,
     validityNote: buildValidityInterpretation(evaluation),
     nonDiagnosticNote:
-      "本工具为标准化自评辅助参考，仅供心理老师初访研判，不构成医疗诊断或学业评定依据。",
+      "本结果基于标准化自评计分与结构化梳理生成，仅作临床会谈参考，不构成医疗诊断结论。",
   };
 }
 
 /**
- * P1-1（R8）：多因子组合假设生成规则
- * - 各维度均未超过正常基线且无明显分差（如 DASS-21 全 0）时返回空数组，严禁暗示“相对偏高/相对更突出”。
- * - 人格偏好（IPIP-50）与正向资源（MSPSS）使用各自专属非临床/资源文案。
+ * 多因子组合假设生成规则（严守 R8，彻底去除校园/学生词）
  */
 function patternOptions(code: string, ranked: readonly FactorDraft[]) {
   if (ranked.length < 2) return [];
@@ -561,14 +554,13 @@ function patternOptions(code: string, ranked: readonly FactorDraft[]) {
   const spread = maxScore - minScore;
 
   if (code === "IPIP-50") {
-    // 若五个维度完全同分或几乎持平且均在中间倾向区间，不强行构造分化假设
     const anySalient = ranked.some((f) => Math.abs(f.score - 3) >= 0.51);
     if (spread <= 0 || (!anySalient && spread < 0.5)) return [];
     const top2 = ranked.slice(0, 2);
     return [
       {
         factorNames: top2.map((x) => x.name),
-        prompt: `在非临床性格倾向分布上，${quote(top2)}呈现较为鲜明的风格偏好，初访中可了解这两种偏好在学习协作与自我调节中的实际作用。`,
+        prompt: `在非临床性格倾向分布上，${quote(top2)}呈现较为鲜明的风格偏好，会谈中可了解这两种偏好在日常协作与自我调节中的实际作用。`,
       },
     ];
   }
@@ -579,13 +571,12 @@ function patternOptions(code: string, ranked: readonly FactorDraft[]) {
     );
     const anyLowSupport = lowSupportFactors.length > 0;
     const anyWeak = ranked.some((f) => f.riskLevel !== "NONE");
-    // B03：先判分差 maxScore - minScore > 0；各维度同分（含全 2、全中等非零同分）严禁输出“存在差距”
     if (spread <= 0) {
       if (!anyLowSupport) return [];
       return [
         {
           factorNames: ranked.map((x) => x.name),
-          prompt: `在领悟社会支持来源中，${quote(ranked)}目前处于同一偏低水平，未见渠道分化，初访可全面核实学生日常支持需求与可建立的陪伴渠道。`,
+          prompt: `在领悟社会支持来源中，${quote(ranked)}目前处于同一偏低水平，未见渠道分化，会谈中可全面核实日常支持需求与可建立的陪伴渠道。`,
         },
       ];
     }
@@ -596,7 +587,7 @@ function patternOptions(code: string, ranked: readonly FactorDraft[]) {
       return [
         {
           factorNames: target.map((x) => x.name),
-          prompt: `在领悟社会支持来源中，${quote(target)}整体感受相近且支持力度偏弱，初访可综合了解学生日常最容易触达的关系渠道。`,
+          prompt: `在领悟社会支持来源中，${quote(target)}整体感受相近且支持力度偏弱，会谈中可综合了解日常最容易触达的关系渠道。`,
         },
       ];
     }
@@ -606,12 +597,11 @@ function patternOptions(code: string, ranked: readonly FactorDraft[]) {
     return [
       {
         factorNames: combined.map((x) => x.name),
-        prompt: `在领悟社会支持来源中，${quote(lowestGroup)}与${quote(highestGroup)}存在差距，初访可核实学生最容易获得稳定支持的关系渠道。`,
+        prompt: `在领悟社会支持来源中，${quote(lowestGroup)}与${quote(highestGroup)}存在差距，会谈中可核实最容易获得稳定支持的关系渠道。`,
       },
     ];
   }
 
-  // 临床/困扰/调节/依恋多维量表：必须至少有一个维度高于正常基线（riskLevel !== "NONE"）
   const elevated = ranked.filter((f) => f.riskLevel !== "NONE");
   if (elevated.length === 0) {
     return [];
@@ -622,14 +612,14 @@ function patternOptions(code: string, ranked: readonly FactorDraft[]) {
     const top2 = elevated.slice(0, 2);
     out.push({
       factorNames: top2.map((x) => x.name),
-      prompt: `${quote(top2)}两项均达到关注区间，可在初访中核实这两类体验是否常在同一时期出现并相互牵动，仅作待核实假设。`,
+      prompt: `${quote(top2)}两项均达到关注区间，可在会谈中核实这两类体验是否常在同一时期出现并相互牵动，仅作待核实假设。`,
     });
   }
   if (elevated.length >= 3) {
     const top3 = elevated.slice(0, 3);
     out.push({
       factorNames: top3.map((x) => x.name),
-      prompt: `可结合${quote(top3)}整体了解近期困扰是否集中在这几个方面，并优先询问学生当下最希望缓解的部分。`,
+      prompt: `可结合${quote(top3)}整体了解近期困扰是否集中在这几个方面，并优先明确当下最希望缓解的部分。`,
     });
   }
   const hi = elevated[0]!;
@@ -637,7 +627,7 @@ function patternOptions(code: string, ranked: readonly FactorDraft[]) {
   if (spread > 0 && hi.name !== lo.name && hi.score > lo.score && lo.riskLevel === "NONE") {
     out.push({
       factorNames: [hi.name, lo.name],
-      prompt: `「${hi.name}」达到关注水平而「${lo.name}」仍在正常区间，初访可对比两类情境的差异以定位主要压力源。`,
+      prompt: `「${hi.name}」达到关注水平而「${lo.name}」仍在正常区间，会谈中可对比两类情境的差异以定位主要压力源。`,
     });
   }
   return out;
@@ -663,9 +653,6 @@ function collectNonItemStrings(
 
 /**
  * 将引擎 1.5.0 的评估结果适配为深度报告事实包。
- * - 危机：返回 { crisisFlag: true }，调用方必须走危机硬拦截。
- * - 不完整且非危机：抛出 INCOMPLETE_ANSWERS_NO_DEEP_REPORT，严禁产出常规事实包。
- * - 教师视角严格只认显式 consentShareToTeacher === true（P1-4），缺省或 false 一律抛出 TEACHER_CONSENT_REQUIRED。
  */
 export function adaptEvaluationToDeepFacts(
   evaluation: EngineEvaluation,
@@ -717,7 +704,6 @@ export function adaptEvaluationToDeepFacts(
     };
   });
 
-  // P1-2（R9）：严格沿用引擎按计分方向（困扰强度）的排序，严禁按原始选项分重排挤出反向题证据
   const topHighItems = evaluation.topHighItems.map((x) => ({
     itemId: String(x.itemId),
     itemText: x.prompt,
@@ -777,7 +763,6 @@ export function adaptEvaluationToDeepFacts(
   }
 
   const parsed = DeepEngineFactsSchema.parse(raw);
-  // 与 trustedSource() 同口径提前自检（可信题库原题按量表+题号匹配直出，非题库文本全量过 filterSafety）
   const trustedItems = new Set<string>();
   for (const h of parsed.topHighItems) {
     if (isTrustedScaleItemText(parsed.scale, h.itemId, h.itemText)) {

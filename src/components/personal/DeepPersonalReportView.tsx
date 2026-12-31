@@ -19,14 +19,14 @@ export type DeepPersonalReportProps = {
 };
 
 const notes = {
-  TOO_FAST: "本次作答用时较短，会谈时建议核对受测者对题干的阅读完整度。",
+  TOO_FAST: "本次作答用时较短，建议结合原卷核实审题完整度。",
   STRAIGHT_LINING: "多道题选择了相同选项，建议结合临床会谈核实作答区分度。",
   INCOMPLETE: "部分题目未作答，统计分值存在信息缺失，解读时请结合原卷核验。",
 };
 
 const steps = [
-  ["today10Min", "即刻稳定化建议"],
-  ["twoWeekHabits", "阶段性行为与作业建议"],
+  ["today10Min", "即刻稳定化切入"],
+  ["twoWeekHabits", "阶段性行为调节建议"],
   ["whenToSeekHelp", "进一步评估与协同参考"],
 ] as const;
 

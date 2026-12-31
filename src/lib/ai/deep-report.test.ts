@@ -209,7 +209,42 @@ describe("proseFailure() 放宽后的回归：日常中文不误杀，未绑定�
     expect(result.status).not.toBe("BLOCKED");
   });
 
-  it("仍拦截：阿拉伯数字、百分比、总分/百分位、中文数字+计量单位、诊断词与任意英文", async () => {
+  it("全量输出结论无不合适角色代词（27 套量表 × 3 场景 × 双视角 = 162 份报告零残留心理老师/校园/学生/咨询师等代词）", async () => {
+    const forbiddenRoleOrCampus =
+      /心理老师|班主任|辅导员|教务处|家校|校医院|学校心理|心理中心|校园|宿舍|室友|家长会|期末考试|课业|该生|学生|缺课|逃课|晚自习|校医|师长|心理咨询师/;
+
+    function stripItemTexts(val: unknown, parentKey?: string): unknown {
+      if (parentKey === "itemText") return "";
+      if (Array.isArray(val)) return val.map((v) => stripItemTexts(v));
+      if (val && typeof val === "object") {
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(val)) {
+          out[k] = stripItemTexts(v, k);
+        }
+        return out;
+      }
+      return val;
+    }
+
+    for (const scale of SCALE_LIST) {
+      for (const mode of MODES) {
+        const ev = evaluate(scale, mode);
+        for (const audience of ["PERSONAL", "TEACHER"] as const) {
+          const res = await generateControlledDeepReport(ev, audience, {
+            apiKey: "",
+            ...(audience === "TEACHER" ? { consentShareToTeacher: true } : {}),
+          });
+          const serialized = JSON.stringify(stripItemTexts(res.report));
+          expect(
+            serialized,
+            `${scale.code}/${mode}/${audience}`
+          ).not.toMatch(forbiddenRoleOrCampus);
+        }
+      }
+    }
+  });
+
+  it("仍拦截：阿拉伯数字、百分比、总分/百分位、中文数字+计量单位、诊断词、任意英文与心理老师/校园角色词", async () => {
     const { report, facts } = await baseReport();
     const bad = [
       "最近有15处细节让人在意，",
@@ -220,6 +255,8 @@ describe("proseFailure() 放宽后的回归：日常中文不误杀，未绑定�
       "一共出现了三项明显的情况，",
       "已经可以确诊抑郁症，",
       "可以参考Google上的说法，",
+      "建议尽快联系心理老师沟通，",
+      "在校园宿舍环境中保持观察，",
     ];
     for (const text of bad) {
       expect(verifyDeepReportNumbers(withGuide(report, text), facts).status, text).toBe("BLOCKED");
