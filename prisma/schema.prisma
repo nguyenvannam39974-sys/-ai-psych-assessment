@@ -1,0 +1,272 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// 1. 用户表：覆盖现场/前测受测者与本地心理咨询师主体
+model User {
+  id             String   @id @default(cuid())
+  /// 角色：PERSONAL | STUDENT | COUNSELOR
+  role           String   @default("PERSONAL")
+  name           String
+  /// 脱敏受测编号或咨询师标识（可选，唯一）
+  studentNo      String?  @unique
+  schoolName     String?
+  grade          String?
+  className      String?
+  /// 免注册匿名施测令牌（可选，唯一）
+  anonymousToken String?  @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  createdBatches   Batch[]         @relation("BatchCreator")
+  assessments      Assessment[]
+  ownedClientCases ClientCase[]    @relation("CaseOwner")
+  consentRecords   ConsentRecord[] @relation("ConsentSubject")
+
+  @@index([role])
+}
+
+/// 2. 施测批次 / 前测组合包表：承载咨询师发起的 1–5 套量表施测包
+model Batch {
+  id             String    @id @default(cuid())
+  title          String
+  schoolName     String
+  term           String?
+  targetScope    String?
+  /// 模式：CASE_PRETEST（个案前测/复测包）| SCREENING
+  mode           String    @default("CASE_PRETEST")
+  /// 启用的量表代码清单 JSON 字符串数组（如 '["PHQ-9","GAD-7"]'）
+  scaleCodesJson String
+  scaleCodes     String?
+  scaleCode      String?
+  /// 脱敏个案编号引用
+  caseRef        String?
+  /// 关联脱敏来访者档案 ID
+  clientCaseId   String?
+  /// 测量节点标签（如 "T0 初诊前测"、"T1 第3次会谈复测"、"结案评估"）
+  sessionTag     String?
+  /// 受测者进入本施测包的口令码
+  accessCode     String    @unique
+  /// 状态：DRAFT | ACTIVE | CLOSED
+  status         String    @default("ACTIVE")
+  startsAt       DateTime?
+  endsAt         DateTime?
+  creatorId      String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  creator     User         @relation("BatchCreator", fields: [creatorId], references: [id])
+  clientCase  ClientCase?  @relation(fields: [clientCaseId], references: [id])
+  assessments Assessment[]
+
+  @@index([creatorId])
+  @@index([status])
+  @@index([clientCaseId])
+}
+
+/// 3. 量表测评记录表：保存原始作答明细、确定性引擎计分快照与知情同意状态
+model Assessment {
+  id                       String    @id @default(cuid())
+  userId                   String
+  batchId                  String?
+  clientCaseId             String?
+  sessionTag               String?
+  /// 模式：PERSONAL | SCHOOL
+  mode                     String    @default("PERSONAL")
+  scaleCode                String
+  scaleVersion             String    @default("1.0")
+  answersJson              String
+  /// 逐题作答状态元数据 JSON（区分 ANSWERED / REFUSED / MISSED / SKIPPED 及译本口径）
+  itemStatesJson           String?
+  totalScore               Float
+  /// 显式原始总分合计（如 WHO-5 原始分 0-25，避免与 0-100 换算分混淆）
+  rawSumScore              Float?
+  /// 计分单位与换算算法标识（用于跨时间点版本与单位可比性校验）
+  scoreUnit                String?
+  /// 不可变确定性计分快照
+  evaluationSnapshotJson   String?
+  participantCode          String?
+  /// 报告异步/可恢复构建状态：PENDING | RUNNING | READY | FAILED | BLOCKED
+  reportBuildState         String?
+  reportBuildToken         String?
+  reportBuildLeaseUntil    DateTime?
+  subScoresJson            String?
+  /// 风险分级：NONE | LOW | MEDIUM | HIGH | CRITICAL
+  riskLevel                String    @default("NONE")
+  crisisFlag               Boolean   @default(false)
+  durationSec              Int       @default(0)
+  /// 作答效度审计标记 JSON 数组（如 '["TOO_FAST","STRAIGHT_LINING","INCOMPLETE"]'）
+  validityFlagsJson        String    @default("[]")
+  consentShareToTeacher    Boolean   @default(false)
+  /// 共享授权范围：NONE | COUNSELOR
+  consentScope             String    @default("NONE")
+  consentRevokedAt         DateTime?
+  consentAiProcessing      Boolean   @default(true)
+  isMinorUnder14           Boolean   @default(false)
+  guardianConsentConfirmed Boolean   @default(false)
+  /// 跨断网/重试幂等事件唯一标识
+  eventUid                 String?   @unique
+  engineVersion            String    @default("1.5.0")
+  /// 状态：IN_PROGRESS | COMPLETED
+  status                   String    @default("COMPLETED")
+  submittedAt              DateTime?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  user           User            @relation(fields: [userId], references: [id])
+  batch          Batch?          @relation(fields: [batchId], references: [id])
+  clientCase     ClientCase?     @relation(fields: [clientCaseId], references: [id])
+  aiReports      AiReport[]
+  counselorNotes CounselorNote[]
+  consentRecords ConsentRecord[]
+
+  @@index([userId, createdAt])
+  @@index([batchId, riskLevel])
+  @@index([clientCaseId, createdAt])
+  @@index([consentScope, consentRevokedAt])
+}
+
+/// 4. 受控 AI / 本地确定性深度报告表
+model AiReport {
+  id                 String    @id @default(cuid())
+  assessmentId       String?
+  /// 受众视角：PERSONAL | COUNSELOR
+  audience           String    @default("PERSONAL")
+  summary            String
+  contentJson        String
+  modelName          String
+  /// 内容来源类型：REMOTE_LLM | FALLBACK_TEMPLATE | LOCAL_TEMPLATE
+  sourceKind         String    @default("LOCAL_TEMPLATE")
+  promptVersion      String    @default("v5-deep-report-1.5")
+  /// 安全审核状态：PASSED | FILTERED | BLOCKED
+  safetyStatus       String    @default("PASSED")
+  blockedTermsJson   String?
+  disclaimerIncluded Boolean   @default(true)
+  /// 咨询师审阅确认留痕
+  reviewedById       String?
+  reviewedAt         DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  assessment Assessment? @relation(fields: [assessmentId], references: [id])
+
+  @@index([assessmentId, audience])
+}
+
+/// 5. 脱敏来访者档案表（心理咨询师工作台核心实体）
+model ClientCase {
+  id               String    @id @default(cuid())
+  /// 脱敏编号，如 C-2026-001（严禁包含身份证号或手机号）
+  caseCode         String    @unique
+  /// 脱敏称呼或议题备注（≤ 40 字，严禁包含身份证号或手机号）
+  alias            String?
+  /// 生命周期状态：INTAKE（初诊中）| ACTIVE（咨询中）| FOLLOW_UP（随访期）| ARCHIVED（已结案归档）
+  status           String    @default("INTAKE")
+  tagsJson         String?
+  ownerCounselorId String?
+  organizationName String?
+  retentionDays    Int       @default(1095)
+  archivedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  ownerCounselor User?           @relation("CaseOwner", fields: [ownerCounselorId], references: [id])
+  batches        Batch[]
+  assessments    Assessment[]
+  notes          CounselorNote[]
+  consentRecords ConsentRecord[]
+
+  @@index([status, updatedAt])
+  @@index([ownerCounselorId, status])
+}
+
+/// 6. 脱敏会谈简记表
+model CounselorNote {
+  restrictedAt DateTime?
+  id           String    @id @default(cuid())
+  clientCaseId String
+  assessmentId String?
+  sessionTag   String?
+  authorId     String?
+  authorName   String?
+  /// 脱敏会谈简记正文（≤ 1000 字，严禁身份证号/手机号 PII）
+  content      String
+  createdAt    DateTime  @default(now())
+
+  clientCase ClientCase  @relation(fields: [clientCaseId], references: [id], onDelete: Cascade)
+  assessment Assessment? @relation(fields: [assessmentId], references: [id], onDelete: SetNull)
+
+  @@index([clientCaseId, createdAt])
+  @@index([assessmentId])
+}
+
+/// 7. 独立知情同意与授权撤回存证表
+model ConsentRecord {
+  id                       String    @id @default(cuid())
+  assessmentId             String?
+  clientCaseId             String?
+  userId                   String
+  batchId                  String?
+  /// 接收角色：COUNSELOR | AI_PROCESSOR
+  recipientRole            String
+  recipientId              String?
+  purpose                  String
+  fieldsScope              String
+  noticeVersion            String    @default("2026-V1.5")
+  granted                  Boolean   @default(false)
+  isMinorUnder14           Boolean   @default(false)
+  guardianConsentConfirmed Boolean   @default(false)
+  grantedAt                DateTime  @default(now())
+  revokedAt                DateTime?
+
+  assessment Assessment? @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  clientCase ClientCase? @relation(fields: [clientCaseId], references: [id], onDelete: SetNull)
+  user       User        @relation("ConsentSubject", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([assessmentId, recipientRole])
+  @@index([userId, revokedAt])
+  @@index([clientCaseId])
+}
+
+/// 8. 操作审计日志表（仅记录操作人、对象、动作、结果与时间，绝不复制原始答卷或简记正文）
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  actorRole  String
+  actorName  String
+  action     String
+  targetType String
+  targetId   String
+  outcome    String
+  reason     String?
+  metaJson   String?
+  createdAt  DateTime @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([targetType, targetId])
+}
+
+/// 9. 外部大模型独立 API 配置表（顶部设置区持久化，单机全局生效）
+model AiProviderConfig {
+  id              String   @id @default("default")
+  /// 运行模式：ENV_DEFAULT（沿用 .env 默认）| CUSTOM_API（启用设置区独立 API）| DISABLED（仅本地确定性模板）
+  mode            String   @default("ENV_DEFAULT")
+  /// 服务商显示名称（如 DeepSeek / 通义千问 / OpenAI / 自定义）
+  providerLabel   String   @default("自定义 OpenAI 兼容接口")
+  /// OpenAI-Compatible API Base URL（不含 /chat/completions 后缀）
+  baseUrl         String   @default("")
+  /// 独立 API Key（仅存于本地数据库，接口层始终脱敏回显）
+  apiKey          String   @default("")
+  /// 目标模型标识（如 deepseek-chat / gpt-4o-mini / qwen-plus）
+  model           String   @default("")
+  /// 深度报告请求超时时间（毫秒，25000–120000）
+  timeoutMs       Int      @default(35000)
+  /// 是否在请求体中附带 thinking: { type: "disabled" }
+  disableThinking Boolean  @default(false)
+  updatedAt       DateTime @updatedAt
+}

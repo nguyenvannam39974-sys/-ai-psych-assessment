@@ -1,0 +1,27 @@
+# 依赖与构建产物
+node_modules/
+.next/
+out/
+build/
+coverage/
+tsconfig.tsbuildinfo
+
+# 环境变量与本地 SQLite 数据库（含隔离测试库）
+.env
+.env.local
+.env.*.local
+prisma/*.db
+prisma/*.db-journal
+prisma/*.db-shm
+prisma/*.db-wal
+
+# 本地非项目个人文档保护（防误提交）
+*.docx
+*.pptx
+thesis_materials/
+
+# 日志与编辑器
+*.log
+npm-debug.log*
+.DS_Store
+.vscode/

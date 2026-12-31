@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+@theme static {
+  --font-sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  /* 呼应心理笔记与评估量表的沉静温润纸感配色 */
+  --color-canvas: #f7f6f2;
+  --color-surface: #ffffff;
+  --color-ink: #1a2625;
+  --color-muted: #52615f;
+  --color-line: #e0dfd8;
+  --color-control: #7a8b88;
+  --color-primary: #0f5c54;
+  --color-tint: #edf4f1;
+
+  --color-normal: #2d4e42;
+  --color-normal-bg: #edf4f0;
+  --color-mild: #234966;
+  --color-mild-bg: #edf4fa;
+  --color-moderate: #694908;
+  --color-moderate-bg: #fbf4e2;
+  --color-severe: #843a10;
+  --color-severe-bg: #fcf0e6;
+  --color-urgent: #8e1f2b;
+  --color-urgent-bg: #fbeff0;
+
+  --text-meta: 0.875rem;
+  --text-meta--line-height: 1.5rem;
+  --text-body: 1rem;
+  --text-body--line-height: 1.75rem;
+  --text-prompt: 1.25rem;
+  --text-prompt--line-height: 2rem;
+  --text-title: 1.5rem;
+  --text-title--line-height: 2.125rem;
+}
+
+@layer base {
+  body {
+    @apply bg-canvas font-sans text-body text-ink tabular-nums;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+  /* 服务端已渲染拦截卡时，脚本加载前也显示急救入口。 */
+  dialog[data-crisis]:not([open]) {
+    display: block;
+    z-index: 60;
+  }
+  html:has(dialog[data-crisis]) {
+    overflow: hidden;
+  }
+}
+
+.print-only {
+  display: none;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  section,
+  article {
+    break-inside: avoid;
+  }
+}

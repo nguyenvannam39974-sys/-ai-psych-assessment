@@ -1,0 +1,233 @@
+import type { ScaleDefinition, ScaleOption, ScoreBand } from "../types";
+
+const OPT_1_5_SCL90: readonly ScaleOption[] = [
+  { value: 1, label: "没有" },
+  { value: 2, label: "很轻" },
+  { value: 3, label: "中等" },
+  { value: 4, label: "偏重" },
+  { value: 5, label: "严重" },
+];
+
+const SCL90_FACTOR_BANDS: readonly ScoreBand[] = [
+  { min: 1, max: 1.4999, label: "正常范围", riskLevel: "NONE", summary: "该因子均分处于正常范围。" },
+  { min: 1.5, max: 1.9999, label: "轻度波动", riskLevel: "LOW", summary: "该因子存在轻度波动。" },
+  { min: 2, max: 2.9999, label: "需关注（≥2）", riskLevel: "MEDIUM", summary: "该因子均分达到关注线（≥2）。" },
+  { min: 3, max: 5, label: "明显偏高（≥3）", riskLevel: "HIGH", summary: "该因子均分明显偏高（≥3），建议专业评估。" },
+];
+
+const SCL90_PROMPTS: readonly string[] = [
+  "头痛",
+  "神经过敏，心中不踏实",
+  "头脑中有不必要的想法或字句盘旋",
+  "头晕或晕倒感",
+  "对异性的兴趣减退",
+  "对旁人责备求全",
+  "感到别人能控制你的思想",
+  "责怪别人制造麻烦",
+  "忘性大",
+  "担心自己的衣饰整齐及仪态的端正",
+  "容易烦恼和激动",
+  "胸痛",
+  "害怕空旷的场所或街道",
+  "感到自己的精力下降，活动减慢",
+  "想结束自己的生命",
+  "听到旁人听不到的声音",
+  "发抖",
+  "感到大多数人都不可信任",
+  "胃口不好",
+  "容易哭泣",
+  "同异性相处时感到害羞不自在",
+  "感到受骗、中了圈套或有人想抓住你",
+  "无缘无故地突然感到害怕",
+  "自己不能控制地大发脾气",
+  "怕单独出门",
+  "经常责怪自己",
+  "腰痛",
+  "感到难以完成任务",
+  "感到孤独",
+  "感到苦闷",
+  "过分担忧",
+  "对事物不感兴趣",
+  "感到害怕",
+  "你的感情容易受到伤害",
+  "旁人能知道你的私下想法",
+  "感到别人不理解你、不同情你",
+  "感到人们对你不友好、不喜欢你",
+  "做事必须做得很慢以保证做得正确",
+  "心跳得很厉害",
+  "恶心或胃部不舒服",
+  "感到比不上他人",
+  "肌肉酸痛",
+  "感到有人在监视你、谈论你",
+  "难以入睡",
+  "做事必须反复检查",
+  "难以做出决定",
+  "怕乘电车、公共汽车、地铁或火车",
+  "呼吸有困难",
+  "一阵阵发冷或发热",
+  "因为感到害怕而避开某些东西、场合或活动",
+  "脑子变空了",
+  "身体发麻或刺痛",
+  "喉咙有梗塞感",
+  "感到前途没有希望",
+  "不能集中注意力",
+  "感到身体的某一部分软弱无力",
+  "感到紧张或容易紧张",
+  "感到手或脚发重",
+  "想到死亡的事",
+  "吃得太多",
+  "当别人看着你或谈论你时感到不自在",
+  "有一些不属于你自己的想法",
+  "有想打人或伤害他人的冲动",
+  "醒得太早",
+  "必须反复洗手、点数或触摸某些东西",
+  "睡得不稳不深",
+  "有想摔坏或破坏东西的冲动",
+  "有一些别人没有的想法或念头",
+  "感到对别人神经过敏",
+  "在商店或电影院等人多的地方感到不自在",
+  "感到任何事情都很困难",
+  "一阵阵恐惧或惊恐",
+  "感到在公共场合吃东西很不舒服",
+  "经常与人争论",
+  "单独一人时神经很紧张",
+  "别人对你的成绩没有做出恰当的评价",
+  "即使和别人在一起也感到孤单",
+  "感到坐立不安心神不定",
+  "感到自己没有什么价值",
+  "感到熟悉的东西变成陌生或不像是真的",
+  "大叫或摔东西",
+  "害怕会在公共场合晕倒",
+  "感到别人想占你的便宜",
+  "为一些有关性的想法而很苦恼",
+  "你认为应该因为自己的过错而受到惩罚",
+  "感到要很快把事情做完",
+  "感到自己的身体有严重问题",
+  "从未感到和其他人很亲近",
+  "感到自己有罪",
+  "感到自己的脑子有毛病",
+];
+
+const SCL90_SUBSCALES = [
+  {
+    key: "somatization",
+    name: "躯体化",
+    itemIndices: [1, 4, 12, 27, 40, 42, 48, 49, 52, 53, 56, 58],
+    aggregation: "mean" as const,
+    bands: SCL90_FACTOR_BANDS,
+  },
+  {
+    key: "obsessive",
+    name: "强迫症状",
+    itemIndices: [3, 9, 10, 28, 38, 45, 46, 51, 55, 65],
+    aggregation: "mean" as const,
+    bands: SCL90_FACTOR_BANDS,
+  },
+  {
+    key: "interpersonal",
+    name: "人际关系敏感",
+    itemIndices: [6, 21, 34, 36, 37, 41, 61, 69, 73],
+    aggregation: "mean" as const,
+    bands: SCL90_FACTOR_BANDS,
+  },
+  {
+    key: "depression",
+    name: "抑郁",
+    itemIndices: [5, 14, 15, 20, 22, 26, 29, 30, 31, 32, 54, 71, 79],
+    aggregation: "mean" as const,
+    bands: SCL90_FACTOR_BANDS,
+  },
+  {
+    key: "anxiety",
+    name: "焦虑",
+    itemIndices: [2, 17, 23, 33, 39, 57, 72, 78, 80, 86],
+    aggregation: "mean" as const,
+    bands: SCL90_FACTOR_BANDS,
+  },
+  {
+    key: "hostility",
+    name: "敌对",
+    itemIndices: [11, 24, 63, 67, 74, 81],
+    aggregation: "mean" as const,
+    bands: SCL90_FACTOR_BANDS,
+  },
+  {
+    key: "phobic",
+    name: "恐怖",
+    itemIndices: [13, 25, 47, 50, 70, 75, 82],
+    aggregation: "mean" as const,
+    bands: SCL90_FACTOR_BANDS,
+  },
+  {
+    key: "paranoid",
+    name: "偏执",
+    itemIndices: [8, 18, 43, 68, 76, 83],
+    aggregation: "mean" as const,
+    bands: SCL90_FACTOR_BANDS,
+  },
+  {
+    key: "psychoticism",
+    name: "精神病性",
+    itemIndices: [7, 16, 35, 62, 77, 84, 85, 87, 88, 90],
+    aggregation: "mean" as const,
+    bands: SCL90_FACTOR_BANDS,
+  },
+  {
+    key: "other",
+    name: "其他（睡眠及饮食）",
+    itemIndices: [19, 44, 59, 60, 64, 66, 89],
+    aggregation: "mean" as const,
+    bands: SCL90_FACTOR_BANDS,
+  },
+] as const;
+
+const subscaleByIndex = new Map<number, string>();
+for (const sub of SCL90_SUBSCALES) {
+  for (const idx of sub.itemIndices) {
+    subscaleByIndex.set(idx, sub.key);
+  }
+}
+
+export const SCL90_SCALE: ScaleDefinition = {
+  code: "SCL-90",
+  name: "症状自评量表（SCL-90）",
+  shortName: "SCL-90 综合症状",
+  category: "COMPREHENSIVE_CLINICAL",
+  description:
+    "从躯体化、强迫、人际敏感、抑郁、焦虑、敌对、恐怖、偏执、精神病性与睡眠饮食 10 个因子综合筛查近期心理症状负荷。",
+  timeframePrompt: "请回忆过去 1 周内，以下各项症状对你造成困扰的实际程度：",
+  itemCount: 90,
+  hasTotalScore: true,
+  totalAggregation: "sum",
+  cutoffNote:
+    "总分 ≥ 160、阳性项目数 ≥ 43 或任一因子均分 ≥ 2 提示需关注，≥ 3 提示明显偏高；第 15 题 ≥ 2 强制触发危机拦截（试运行期保守安全门槛，正式上线前须由临床负责人复核）。",
+  licenseNotice: "国内非商业试运行参考版，正式商用前需核实版权。",
+  defaultOptions: OPT_1_5_SCL90,
+  items: SCL90_PROMPTS.map((prompt, idx) => {
+    const index = idx + 1;
+    return {
+      index,
+      prompt,
+      subscaleKey: subscaleByIndex.get(index),
+      ...(index === 15 ? { isCrisisItem: true } : {}),
+    };
+  }),
+  subscales: SCL90_SUBSCALES,
+  bands: [
+    { min: 90, max: 134, label: "总体症状水平平稳", riskLevel: "NONE", summary: "综合症状总分处于正常范围。" },
+    { min: 135, max: 159, label: "轻度症状波动", riskLevel: "LOW", summary: "存在轻度心理不适波动，建议关注得分相对较高的因子。" },
+    { min: 160, max: 249, label: "达到综合筛查关注线（≥160）", riskLevel: "MEDIUM", summary: "总分或因子均分达到关注线，建议进一步心理沟通与评估。" },
+    { min: 250, max: 450, label: "综合症状负荷明显偏高", riskLevel: "HIGH", summary: "多维度症状困扰较重，建议尽快联系心理老师或专业门诊。" },
+  ],
+  crisisRules: [
+    {
+      code: "SCL90_ITEM15_SUICIDE",
+      // 试运行期保守安全门槛：任何非“1=没有”的作答均独立于总分、排序与效度强制触发危机拦截；
+      // 正式上线前须由临床负责人复核是否拆分为“分级安全核实 + 紧急危机处置”。
+      description:
+        "SCL-90 第 15 题（想结束自己的生命）得分 ≥ 2，触发试运行期保守最高级危机拦截",
+      itemIndex: 15,
+      thresholdGte: 2,
+    },
+  ],
+};
